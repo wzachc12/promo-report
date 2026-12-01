@@ -847,36 +847,47 @@ function renderScorecard(){
 
 
 /* Sub-category orders per day across the year (Promo vs ecommerce tab) */
-var v2hist={sub:null,chart:null};
-function v2histWins(){return V2W.map(function(w,i){return {w:w,i:i};}).filter(function(x){return !x.w.syn&&x.w.days>0&&v2yrW(x.w)===2026;});}
-function v2histSubs(){var t={};v2histWins().forEach(function(x){for(var k in x.w.cats){var q=k.split('|');t[q[1]]=(t[q[1]]||0)+x.w.cats[k][3];}});return Object.keys(t).sort(function(a,b){return t[b]-t[a];});}
+var v2hist={sub:null,chart:null,cmp:false};
+function v2histWins(yr){yr=yr||2026;return V2W.map(function(w,i){return {w:w,i:i};}).filter(function(x){return !x.w.syn&&x.w.days>0&&v2yrW(x.w)===yr;});}
+function v2histSubs(){var t={};v2histWins(2026).forEach(function(x){for(var k in x.w.cats){var q=k.split('|');t[q[1]]=(t[q[1]]||0)+x.w.cats[k][3];}});return Object.keys(t).sort(function(a,b){return t[b]-t[a];});}
+function v2histMonths(yr){
+  var M={};
+  v2histWins(yr).forEach(function(x){var a=0,b=0;for(var k in x.w.cats){var q=k.split('|');if(q[1]!==v2hist.sub)continue;if(q[2]==='1')a+=x.w.cats[k][3];else b+=x.w.cats[k][3];}
+    for(var d=0;d<x.w.days;d++){var dt=v2addDays(x.w.sd,d);if(dt.getFullYear()!==yr)continue;var mk=dt.getMonth(),m=M[mk]=M[mk]||{on:0,off:0,days:0};m.on+=a/x.w.days;m.off+=b/x.w.days;m.days++;}});
+  return M;
+}
 function v2histCard(){
   var subs=v2histSubs();if(!subs.length)return '';
   if(!v2hist.sub||subs.indexOf(v2hist.sub)<0)v2hist.sub=subs[0];
-  var h='<div class="exec-card"><div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px"><div class="exec-card-title" style="margin:0">Sub-category orders per day by month, 2026 '+v2s('A')+'</div><div class="filter-group" style="min-width:240px"><span class="filter-label">Sub-category</span><select onchange="v2histSet(this.value)">';
+  var h='<div class="exec-card"><div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px"><div class="exec-card-title" id="v2histTitle" style="margin:0">Sub-category orders per day by month, '+(v2hist.cmp?'2026 vs 2025':'2026')+' '+v2s('A')+'</div><div style="display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap"><label style="font-size:12px;display:flex;align-items:center;gap:6px;padding-bottom:6px;cursor:pointer"><input type="checkbox" id="v2histCmp"'+(v2hist.cmp?' checked':'')+' onchange="v2histCmpSet(this.checked)">Compare to 2025</label><div class="filter-group" style="min-width:240px"><span class="filter-label">Sub-category</span><select onchange="v2histSet(this.value)">';
   subs.forEach(function(k){h+='<option value="'+v2esc(k)+'"'+(k===v2hist.sub?' selected':'')+'>'+v2esc(k)+'</option>';});
-  return h+'</select></div></div><div style="position:relative;height:280px;margin-top:8px"><canvas id="v2histChart"></canvas></div><div class="v2-note">One bar for each month of 2026. Gross orders per day for the selected sub-category, averaged over the days in that month. Promo windows that cross a month end are split evenly by day. Blue is SKUs on whatever promo was running, gray is the rest of the sub-category, so the full bar is every order in it. The orange line is the promo SKU share. Hover for the days of data.</div></div>';
+  return h+'</select></div></div></div><div style="position:relative;height:280px;margin-top:8px"><canvas id="v2histChart"></canvas></div><div class="v2-note">One bar for each month. Gross orders per day for the selected sub-category, averaged over the days in that month. Promo windows that cross a month end are split evenly by day. Blue is SKUs on whatever promo was running, gray is the rest of the sub-category, so the full bar is every order in it. The orange line is the promo SKU share. Turn on Compare to 2025 to put last year beside each month in lighter shades with a dashed share line. Last year has no data for some months, and months with few days of data are marked with the day count. Hover for the days of data.</div></div>';
 }
 function v2histSet(v){v2hist.sub=v;v2histDraw();}
+function v2histCmpSet(v){v2hist.cmp=!!v;var t=document.getElementById('v2histTitle');if(t)t.firstChild.nodeValue='Sub-category orders per day by month, '+(v2hist.cmp?'2026 vs 2025':'2026')+' ';v2histDraw();}
 function v2histDraw(){
   if(v2hist.chart){try{v2hist.chart.destroy();}catch(e){}v2hist.chart=null;}
   var cv=document.getElementById('v2histChart');if(!cv||!v2hist.sub)return;
-  var M={};
-  v2histWins().forEach(function(x){var a=0,b=0;for(var k in x.w.cats){var q=k.split('|');if(q[1]!==v2hist.sub)continue;if(q[2]==='1')a+=x.w.cats[k][3];else b+=x.w.cats[k][3];}
-    for(var d=0;d<x.w.days;d++){var dt=v2addDays(x.w.sd,d),mk=dt.getMonth(),m=M[mk]=M[mk]||{on:0,off:0,days:0};m.on+=a/x.w.days;m.off+=b/x.w.days;m.days++;}});
-  var keys=Object.keys(M).map(Number).sort(function(p,q){return p-q;});
+  var cmp=!!v2hist.cmp,M6=v2histMonths(2026),M5=cmp?v2histMonths(2025):{};
+  var keys=Object.keys(M6).concat(Object.keys(M5)).map(Number).filter(function(k,i,a){return a.indexOf(k)===i;}).sort(function(p,q){return p-q;});
   var names=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  var on=[],off=[],shr=[],lab=[],dd=[];
-  keys.forEach(function(k){var m=M[k];on.push(+(m.on/m.days).toFixed(1));off.push(+(m.off/m.days).toFixed(1));shr.push(m.on+m.off?Math.round(m.on/(m.on+m.off)*100):null);dd.push(m.days);lab.push(names[k]+(k===v2addDays(V2_END,-1).getMonth()&&m.days<new Date(2026,k+1,0).getDate()?' (to date)':''));});
-  v2hist.chart=new Chart(cv,{type:'bar',data:{labels:lab,datasets:[
-    {label:'Promo SKUs',data:on,backgroundColor:'#2a5caa',stack:'s',order:2},
-    {label:'Rest of sub-category',data:off,backgroundColor:'#c9c7c0',stack:'s',order:2},
-    {type:'line',label:'Promo SKU share',data:shr,yAxisID:'y2',borderColor:'#c2410c',backgroundColor:'#c2410c',borderWidth:2,pointRadius:4,pointHoverRadius:6,tension:0.2,spanGaps:true,order:1}]},
+  var lastK=v2addDays(V2_END,-1).getMonth();
+  function ser(M,yr){var o={on:[],off:[],shr:[],dd:[]};keys.forEach(function(k){var m=M[k];if(!m){o.on.push(null);o.off.push(null);o.shr.push(null);o.dd.push(0);return;}o.on.push(+(m.on/m.days).toFixed(1));o.off.push(+(m.off/m.days).toFixed(1));o.shr.push(m.on+m.off?Math.round(m.on/(m.on+m.off)*100):null);o.dd.push(m.days);});return o;}
+  var S6=ser(M6,2026),S5=cmp?ser(M5,2025):null;
+  var lab=keys.map(function(k){var t=names[k];var dim6=new Date(2026,k+1,0).getDate(),dim5=new Date(2025,k+1,0).getDate();
+    if(!cmp)return t+(k===lastK&&S6.dd[keys.indexOf(k)]<dim6?' (to date)':'');
+    var n5=S5.dd[keys.indexOf(k)];if(n5&&n5<dim5)t+=' (2025: '+n5+' days)';return t;});
+  var ds=[];
+  if(cmp){ds.push({label:'2025 promo SKUs',data:S5.on,backgroundColor:'#9db8e0',stack:'2025',order:2},{label:'2025 rest of sub-category',data:S5.off,backgroundColor:'#e6e4de',stack:'2025',order:2});}
+  ds.push({label:(cmp?'2026 ':'')+'Promo SKUs',data:S6.on,backgroundColor:'#2a5caa',stack:'2026',order:2},{label:(cmp?'2026 r':'R')+'est of sub-category',data:S6.off,backgroundColor:'#c9c7c0',stack:'2026',order:2});
+  if(cmp)ds.push({type:'line',label:'2025 promo SKU share',data:S5.shr,yAxisID:'y2',borderColor:'#e8a07a',backgroundColor:'#e8a07a',borderDash:[5,4],borderWidth:2,pointRadius:3,pointHoverRadius:5,tension:0.2,spanGaps:true,order:1});
+  ds.push({type:'line',label:(cmp?'2026 ':'')+'Promo SKU share',data:S6.shr,yAxisID:'y2',borderColor:'#c2410c',backgroundColor:'#c2410c',borderWidth:2,pointRadius:4,pointHoverRadius:6,tension:0.2,spanGaps:true,order:1});
+  v2hist.chart=new Chart(cv,{type:'bar',data:{labels:lab,datasets:ds},
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
       plugins:{legend:{position:'bottom',labels:{boxWidth:10,font:{size:11}}},tooltip:{callbacks:{
-        title:function(it){return it[0].label+' 2026, '+dd[it[0].dataIndex]+' days of data';},
-        label:function(c){var i=c.dataIndex;if(c.dataset.type==='line')return 'Promo SKU share: '+(shr[i]===null?'-':shr[i]+'%');return c.dataset.label+': '+Math.round(c.parsed.y).toLocaleString()+' orders/day';},
-        footer:function(it){var i=it[0].dataIndex;return 'Whole sub-category: '+Math.round(on[i]+off[i]).toLocaleString()+' orders/day';}}}},
+        title:function(it){var i=it[0].dataIndex;return names[keys[i]]+(cmp?' ('+(S5.dd[i]?'2025: '+S5.dd[i]+' days, ':'2025: no data, ')+'2026: '+S6.dd[i]+' days)':' 2026, '+S6.dd[i]+' days of data');},
+        label:function(c){if(c.parsed.y===null||c.parsed.y===undefined)return null;if(c.dataset.type==='line')return c.dataset.label+': '+c.parsed.y+'%';return c.dataset.label+': '+Math.round(c.parsed.y).toLocaleString()+' orders/day';},
+        footer:function(it){var i=it[0].dataIndex,t=[];if(cmp&&S5.dd[i])t.push('2025 whole sub-category: '+Math.round(S5.on[i]+S5.off[i]).toLocaleString()+' orders/day');if(S6.dd[i])t.push((cmp?'2026 w':'W')+'hole sub-category: '+Math.round(S6.on[i]+S6.off[i]).toLocaleString()+' orders/day');return t;}}}},
       scales:{x:{stacked:true,ticks:{font:{size:11}}},y:{stacked:true,beginAtZero:true,title:{display:true,text:'Gross orders / day',font:{size:11}}},
         y2:{position:'right',beginAtZero:true,max:100,grid:{drawOnChartArea:false},ticks:{callback:function(v){return v+'%';}},title:{display:true,text:'Promo SKU share',font:{size:11}}}}}});
 }
